@@ -39,6 +39,7 @@ type Article struct {
 	Content         string
 	Body            string
 	HasFetchedBody  bool
+	WebSearch       bool
 	PublishedAt     *time.Time
 	UpdatedAt       *time.Time
 	Authors         []string

@@ -98,11 +98,16 @@ func TestGeminiSkipsHTTPWithoutKeyOrWithOversizeRequest(t *testing.T) {
 
 func newGeminiTestClient(t *testing.T, timeout time.Duration, transport roundTripFunc) *Client {
 	t.Helper()
+	return newCredentialedTestClient(t, timeout, "generativelanguage.googleapis.com", transport)
+}
+
+func newCredentialedTestClient(t *testing.T, timeout time.Duration, expectedHost string, transport roundTripFunc) *Client {
+	t.Helper()
 	cfg := DefaultConfig()
 	cfg.MinHostDelay = time.Millisecond
 	cfg.RequestTimeout = timeout
 	policy := security.NewPolicy(testResolver(func(_ context.Context, host string) ([]net.IPAddr, error) {
-		if host != "generativelanguage.googleapis.com" {
+		if host != expectedHost {
 			t.Errorf("unexpected host: %s", host)
 		}
 		return []net.IPAddr{{IP: net.ParseIP("1.1.1.1")}}, nil

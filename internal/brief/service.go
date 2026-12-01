@@ -53,31 +53,37 @@ type Item struct {
 }
 
 type Result struct {
-	RunID         string
-	RunType       string
-	Brief         discordout.Briefing
-	Items         []Item
-	FetchedCount  int
-	SelectedCount int
-	PostedCount   int
-	FeedFailures  int
-	Window        time.Duration
-	Outcome       string
+	RunID           string
+	RunType         string
+	Brief           discordout.Briefing
+	Items           []Item
+	FetchedCount    int
+	SelectedCount   int
+	PostedCount     int
+	FeedFailures    int
+	DiscoveredCount int
+	DiscoveryFailed bool
+	Window          time.Duration
+	Outcome         string
 }
 
 type geminiSummarizer interface {
 	Summarize(context.Context, summarizer.GeminiInput) (summarizer.Result, error)
 }
 
+var errNoFeeds = errors.New("no enabled feed succeeded")
+
 type Service struct {
-	Config    config.Config
-	Feeds     []config.Feed
-	Store     *storage.Store
-	HTTP      *httpclient.Client
-	Gemini    geminiSummarizer
-	Publisher discordout.Publisher
-	Logger    *slog.Logger
-	Now       func() time.Time
+	Config      config.Config
+	Feeds       []config.Feed
+	Store       *storage.Store
+	HTTP        *httpclient.Client
+	Gemini      geminiSummarizer
+	NewsPlanner newsQueryPlanner
+	WebSearch   tavilySearch
+	Publisher   discordout.Publisher
+	Logger      *slog.Logger
+	Now         func() time.Time
 }
 
 func (s *Service) Run(ctx context.Context, request Request) (Result, error) {
@@ -163,7 +169,19 @@ func (s *Service) Run(ctx context.Context, request Request) (Result, error) {
 		}
 	} else {
 		articles, result.FeedFailures, err = s.collect(ctx, run.ID)
-		if err != nil {
+		if err != nil && (!s.Config.GeminiDiscoveryEnabled || !errors.Is(err, errNoFeeds)) {
+			return finishFailure(err)
+		}
+		if s.Config.GeminiDiscoveryEnabled {
+			discovered, discoveryErr := s.discover(ctx, now.In(loc))
+			result.DiscoveredCount = len(discovered)
+			result.DiscoveryFailed = discoveryErr != nil
+			if discoveryErr != nil {
+				s.Logger.Warn("Web discovery was incomplete")
+			}
+			articles = append(articles, discovered...)
+		}
+		if err != nil && len(articles) == 0 {
 			return finishFailure(err)
 		}
 	}
@@ -237,7 +255,7 @@ func (s *Service) Run(ctx context.Context, request Request) (Result, error) {
 		result.Brief.Items = append(result.Brief.Items, discordout.Item{
 			Title: a.Title, URL: displayURL, Source: a.Source.Name, Published: published,
 			Summary: summary.KeyPoints, Background: summary.TechnicalBackground,
-			Impact: summary.DeveloperImpact, Next: next, ImageURL: image, Generated: generated,
+			Impact: summary.DeveloperImpact, Next: next, ImageURL: image, Generated: generated, WebSearch: a.WebSearch,
 		})
 	}
 	result.SelectedCount = len(result.Items)
@@ -260,7 +278,7 @@ func (s *Service) Run(ctx context.Context, request Request) (Result, error) {
 	}
 
 	outcome := "success"
-	if result.FeedFailures > 0 {
+	if result.FeedFailures > 0 || result.DiscoveryFailed || err != nil {
 		outcome = "partial_success"
 	}
 	result.Outcome = outcome
@@ -329,7 +347,7 @@ func (s *Service) collect(ctx context.Context, runID string) ([]article.Article,
 	}
 	go func() { wg.Wait(); close(resultCh) }()
 	if enabled == 0 {
-		return nil, 0, errors.New("no enabled feeds")
+		return nil, 0, fmt.Errorf("no enabled feeds: %w", errNoFeeds)
 	}
 	var articles []article.Article
 	failures := 0
@@ -346,7 +364,7 @@ func (s *Service) collect(ctx context.Context, runID string) ([]article.Article,
 		articles = append(articles, fetched.articles...)
 	}
 	if failures == enabled {
-		return nil, failures, errors.New("all enabled feeds failed")
+		return nil, failures, fmt.Errorf("all enabled feeds failed: %w", errNoFeeds)
 	}
 	return articles, failures, nil
 }
@@ -356,6 +374,9 @@ func (s *Service) enrichTopCandidates(ctx context.Context, articles []article.Ar
 	for _, candidate := range articles {
 		published, ok := candidate.EffectiveTime()
 		if !ok || published.After(now.Add(15*time.Minute)) || now.Sub(published) > 168*time.Hour || !ranking.Eligible(candidate) {
+			continue
+		}
+		if candidate.WebSearch && candidate.Source.URL == "" {
 			continue
 		}
 		if textutil.GraphemeCount(strings.TrimSpace(candidate.Body)) >= 160 || candidate.URL == "" {
@@ -644,9 +665,10 @@ func priorityReason(score ranking.ScoreBreakdown) string {
 
 func FormatText(result Result) string {
 	var out strings.Builder
+	fmt.Fprintf(&out, "Web検索の取得候補: %d件\n\n", result.DiscoveredCount)
 	for i, item := range result.Brief.Items {
-		fmt.Fprintf(&out, "%d. %s\n情報源: %s\nURL: %s\n公開日時: %s\n要約方式: %s\n要点: %s\n",
-			i+1, item.Title, item.Source, item.URL, item.Published, item.SummaryLabel(), item.Summary)
+		fmt.Fprintf(&out, "%d. %s\n情報源: %s\nURL: %s\n公開日時: %s\n発見経路: %s\n要約方式: %s\n要点: %s\n",
+			i+1, item.Title, item.Source, item.URL, item.Published, item.DiscoveryLabel(), item.SummaryLabel(), item.Summary)
 		if !item.Generated {
 			fmt.Fprintf(&out, "技術的背景: %s\n", item.Background)
 		}

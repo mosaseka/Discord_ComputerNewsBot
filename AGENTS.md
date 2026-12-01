@@ -2,12 +2,12 @@
 
 ## 目的
 
-このrepositoryは、公開RSS／Atomと許可された記事ページから日本語プログラミングニュースを収集し、既定では決定論的な抽出型briefingをDiscordへ投稿するGo applicationです。明示的に有効化した場合は、選定後の記事をGemini Developer APIで要約できます。
+このrepositoryは、公開RSS／Atomと許可された記事ページから日本語プログラミングニュースを収集し、既定では決定論的な抽出型briefingをDiscordへ投稿するGo applicationです。明示的に有効化した場合は、Gemini Developer APIで検索語を生成してTavily Searchで候補を追加でき、選定後の記事をGeminiで要約できます。
 
 ## 絶対条件
 
-- LLM、local LLM、生成AI API、有料API、API key型news serviceを追加しない。例外は、`GEMINI_ENABLED=true`で明示的に有効化したGemini Developer APIによる選定済み記事の要約だけとする。
-- 実行時通信は、設定済みfeed、許可された記事ページと`robots.txt`、Discord公式API、および明示的に有効化した場合のGemini公式`generateContent`エンドポイントに限定する。
+- LLM、local LLM、生成AI API、有料API、API key型news serviceを追加しない。例外は、`GEMINI_ENABLED=true`でのGemini Developer APIによる選定済み記事の要約、および`GEMINI_DISCOVERY_ENABLED=true`でのGeminiによる検索語生成とTavily Searchによる候補取得とする。
+- 実行時通信は、設定済みfeed、許可された記事ページと`robots.txt`、Discord公式API、および明示的に有効化した場合のGemini公式`generateContent`とTavily公式Searchエンドポイントに限定する。Web検索で見つけた記事の直接取得は、有効なfeedのoriginに限る。
 - secret、Bot Token、credential、実在するprivate IDをsource、fixture、test、log、command引数へ記録しない。
 - `.env`を自動読込しない。`.env.example`には空値または安全な既定値だけを置く。
 - 記事本文をSQLite、debug log、test snapshotへ保存しない。Geminiへの入力本文とAPIの生レスポンスもログへ出力しない。
@@ -44,7 +44,7 @@ package間の責務を保ち、HTTP取得やDiscord送信を別経路で直接�
 
 新規dependencyを追加する前に、標準libraryや既存dependencyで実現できない理由を明示してください。license、release／保守状況、module graph、supply-chain risk、Windows対応、CGO要否、binary sizeを確認します。versionを固定し、`go mod tidy`と`go mod verify`を実行します。
 
-Geminiへの通信は既存の`internal/httpclient`を使います。LLM向けSDK、telemetry SaaS、その他の外部summarization、paid news API、CGO必須SQLiteへの置換は禁止です。
+GeminiとTavilyへの通信は既存の`internal/httpclient`を使います。LLM向けSDK、telemetry SaaS、その他の外部summarization、上記のTavily Search以外のpaid news API、CGO必須SQLiteへの置換は禁止です。
 
 ## Test
 

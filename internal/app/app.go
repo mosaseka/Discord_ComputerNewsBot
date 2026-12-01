@@ -78,8 +78,15 @@ func New(ctx context.Context, cfg config.Config, feeds []config.Feed, logger *sl
 	application.brief = &brief.Service{
 		Config: cfg, Feeds: feeds, Store: store, HTTP: httpClient, Publisher: publisher, Logger: logger,
 	}
-	if httpClient != nil && cfg.GeminiEnabled && cfg.GeminiAPIKey != "" {
-		application.brief.Gemini = summarizer.NewGemini(httpClient, cfg.GeminiAPIKey)
+	if httpClient != nil && cfg.GeminiAPIKey != "" {
+		gemini := summarizer.NewGemini(httpClient, cfg.GeminiAPIKey)
+		if cfg.GeminiEnabled {
+			application.brief.Gemini = gemini
+		}
+		if cfg.GeminiDiscoveryEnabled {
+			application.brief.NewsPlanner = gemini
+			application.brief.WebSearch = httpClient.SearchTavily
+		}
 	}
 	return application, nil
 }
@@ -298,7 +305,7 @@ func (a *App) runInteraction(session *discordgo.Session, event *discordgo.Intera
 		}
 		var compact strings.Builder
 		for i, item := range result.Brief.Items {
-			fmt.Fprintf(&compact, "%d. %s（%s）\n%s\n", i+1, item.Title, item.SummaryLabel(), item.URL)
+			fmt.Fprintf(&compact, "%d. %s（%s / %s）\n%s\n", i+1, item.Title, item.DiscoveryLabel(), item.SummaryLabel(), item.URL)
 		}
 		a.editInteraction(session, event, discordout.Truncate(compact.String(), discordout.MaxMessageContent), nil)
 		return

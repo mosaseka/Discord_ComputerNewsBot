@@ -32,23 +32,25 @@ type Mode struct {
 }
 
 type Config struct {
-	DiscordBotToken      string
-	DiscordApplicationID string
-	DiscordGuildID       string
-	DiscordChannelID     string
-	AllowedUserIDs       map[string]struct{}
-	TimezoneName         string
-	Location             *time.Location
-	BriefCron            string
-	DatabasePath         string
-	LogLevel             string
-	HTTPUserAgent        string
-	MaxArticleBytes      int64
-	ArticleFetchEnabled  bool
-	CommandStatusPublic  bool
-	GeminiEnabled        bool
-	GeminiAPIKey         string
-	Mode                 Mode
+	DiscordBotToken        string
+	DiscordApplicationID   string
+	DiscordGuildID         string
+	DiscordChannelID       string
+	AllowedUserIDs         map[string]struct{}
+	TimezoneName           string
+	Location               *time.Location
+	BriefCron              string
+	DatabasePath           string
+	LogLevel               string
+	HTTPUserAgent          string
+	MaxArticleBytes        int64
+	ArticleFetchEnabled    bool
+	CommandStatusPublic    bool
+	GeminiEnabled          bool
+	GeminiAPIKey           string
+	GeminiDiscoveryEnabled bool
+	TavilyAPIKey           string
+	Mode                   Mode
 }
 
 type Feed struct {
@@ -107,8 +109,16 @@ func Load(mode Mode) (Config, error) {
 	if err != nil {
 		return Config{}, errors.New("GEMINI_ENABLED must be a boolean")
 	}
-	var geminiAPIKey string
-	if geminiEnabled && mode.Fixture == "" {
+	discoveryEnabled, err := envBool("GEMINI_DISCOVERY_ENABLED", false)
+	if err != nil {
+		return Config{}, errors.New("GEMINI_DISCOVERY_ENABLED must be a boolean")
+	}
+	discoveryEnabled = discoveryEnabled && mode.Fixture == ""
+	var geminiAPIKey, tavilyAPIKey string
+	if discoveryEnabled {
+		tavilyAPIKey = strings.TrimSpace(os.Getenv("TAVILY_API_KEY"))
+	}
+	if (geminiEnabled || discoveryEnabled) && mode.Fixture == "" {
 		geminiAPIKey = strings.TrimSpace(os.Getenv("GEMINI_API_KEY"))
 	}
 	allowed, err := parseSnowflakes(os.Getenv("DISCORD_ALLOWED_USER_IDS"))
@@ -123,23 +133,25 @@ func Load(mode Mode) (Config, error) {
 	}
 
 	cfg := Config{
-		DiscordBotToken:      strings.TrimSpace(os.Getenv("DISCORD_BOT_TOKEN")),
-		DiscordApplicationID: strings.TrimSpace(os.Getenv("DISCORD_APPLICATION_ID")),
-		DiscordGuildID:       strings.TrimSpace(os.Getenv("DISCORD_GUILD_ID")),
-		DiscordChannelID:     strings.TrimSpace(os.Getenv("DISCORD_CHANNEL_ID")),
-		AllowedUserIDs:       allowed,
-		TimezoneName:         tz,
-		Location:             loc,
-		BriefCron:            cronExpr,
-		DatabasePath:         envOr("DATABASE_PATH", DefaultDatabasePath),
-		LogLevel:             level,
-		HTTPUserAgent:        envOr("HTTP_USER_AGENT", DefaultUserAgent),
-		MaxArticleBytes:      maxBytes,
-		ArticleFetchEnabled:  articleFetch,
-		CommandStatusPublic:  statusPublic,
-		GeminiEnabled:        geminiEnabled,
-		GeminiAPIKey:         geminiAPIKey,
-		Mode:                 mode,
+		DiscordBotToken:        strings.TrimSpace(os.Getenv("DISCORD_BOT_TOKEN")),
+		DiscordApplicationID:   strings.TrimSpace(os.Getenv("DISCORD_APPLICATION_ID")),
+		DiscordGuildID:         strings.TrimSpace(os.Getenv("DISCORD_GUILD_ID")),
+		DiscordChannelID:       strings.TrimSpace(os.Getenv("DISCORD_CHANNEL_ID")),
+		AllowedUserIDs:         allowed,
+		TimezoneName:           tz,
+		Location:               loc,
+		BriefCron:              cronExpr,
+		DatabasePath:           envOr("DATABASE_PATH", DefaultDatabasePath),
+		LogLevel:               level,
+		HTTPUserAgent:          envOr("HTTP_USER_AGENT", DefaultUserAgent),
+		MaxArticleBytes:        maxBytes,
+		ArticleFetchEnabled:    articleFetch,
+		CommandStatusPublic:    statusPublic,
+		GeminiEnabled:          geminiEnabled,
+		GeminiAPIKey:           geminiAPIKey,
+		GeminiDiscoveryEnabled: discoveryEnabled,
+		TavilyAPIKey:           tavilyAPIKey,
+		Mode:                   mode,
 	}
 	if err := cfg.validateMode(); err != nil {
 		return Config{}, err

@@ -27,6 +27,7 @@ const (
 )
 
 type Item struct {
+	WebSearch  bool
 	Title      string
 	URL        string
 	Source     string
@@ -37,6 +38,13 @@ type Item struct {
 	Next       string
 	ImageURL   string
 	Generated  bool
+}
+
+func (item Item) DiscoveryLabel() string {
+	if item.WebSearch {
+		return "Web検索"
+	}
+	return "RSS"
 }
 
 func (item Item) SummaryLabel() string {
@@ -59,7 +67,7 @@ func BuildEmbeds(brief Briefing) []*discordgo.MessageEmbed {
 		embed := &discordgo.MessageEmbed{
 			Title:       Truncate(item.Title, MaxEmbedTitle),
 			URL:         safeHTTPURL(item.URL, false),
-			Description: Truncate(formatSource(item.Source, item.Published), 500),
+			Description: Truncate(formatSource(item.Source, item.Published), 500) + "\n発見経路: " + item.DiscoveryLabel(),
 			Footer:      &discordgo.MessageEmbedFooter{Text: item.SummaryLabel()},
 			Fields: []*discordgo.MessageEmbedField{
 				{Name: "要点", Value: fallback(Truncate(item.Summary, 700), "記事から要点を抽出できませんでした")},

@@ -147,7 +147,7 @@ func New(config Config, policy *security.Policy) (*Client, error) {
 		Transport: rate,
 		Timeout:   config.RequestTimeout,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if resourceFromContext(req.Context()) == resourceGemini {
+			if resourceFromContext(req.Context()) == resourceCredentialedJSON {
 				return http.ErrUseLastResponse
 			}
 			if len(via) > config.MaxRedirects {
@@ -253,7 +253,7 @@ const (
 	resourceFeed resourceKind = iota
 	resourceArticle
 	resourceRobots
-	resourceGemini
+	resourceCredentialedJSON
 )
 
 func (c *Client) fetch(ctx context.Context, rawURL string, kind resourceKind) (*Response, error) {
