@@ -274,6 +274,9 @@ func betterExactRepresentative(candidate, current Article) bool {
 	if candidate.Source.Weight != current.Source.Weight {
 		return candidate.Source.Weight > current.Source.Weight
 	}
+	if candidate.WebSearch != current.WebSearch {
+		return !candidate.WebSearch
+	}
 	ct, cok := candidate.EffectiveTime()
 	kt, kok := current.EffectiveTime()
 	if cok != kok {

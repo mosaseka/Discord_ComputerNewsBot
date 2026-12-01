@@ -93,7 +93,11 @@ func TestGeminiRejectsInvalidOutput(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := geminiResponse(t, tc.finish, []geminiPart{{Text: tc.output}})
-			if _, err := parseGeminiSummary(body); !errors.Is(err, errInvalidGeminiSummary) {
+			output, err := geminiOutput(body)
+			if err == nil {
+				_, err = parseGeminiFields(output)
+			}
+			if !errors.Is(err, errInvalidGeminiSummary) {
 				t.Fatalf("parseGeminiSummary error = %v, want invalid output", err)
 			}
 		})

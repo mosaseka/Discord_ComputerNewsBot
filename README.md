@@ -2,7 +2,7 @@
 
 日本語のプログラミング／コンピュータ関連ニュースを公開RSS・Atomフィードから収集し、決定論的に順位付けしてDiscordへ投稿するGo製Botです。記事本文が不足する場合だけ、`robots.txt`を尊重して公開記事ページを補助的に解析します。
 
-既定の要約方式は、原文から文を選ぶ抽出型です。外部通信先は、設定したフィード、許可された記事ページとその`robots.txt`、Discord公式APIに限定します。`GEMINI_ENABLED=true`に設定すると、選定済み記事の要約に限り、Gemini Developer APIの公式エンドポイントへの通信も許可します。その他のLLM、生成AI API、有料API、APIキー型ニュースサービスの追加は禁止です。
+既定の要約方式は、原文から文を選ぶ抽出型です。既定の外部通信先は、設定したフィード、許可された記事ページとその`robots.txt`、Discord公式APIです。`GEMINI_ENABLED=true` で選定済み記事をGeminiで要約し、`GEMINI_DISCOVERY_ENABLED=true` でGeminiとTavily Searchを使ってWebから候補を追加できます。
 
 ## 主な機能
 
@@ -161,7 +161,9 @@ $env:DISCORD_CHANNEL_ID = "123456789012345678"
 | `ARTICLE_FETCH_ENABLED` | `true` | 情報不足記事のHTML補完を有効化 |
 | `COMMAND_STATUS_PUBLIC` | `false` | `true`ならguildメンバーが`status`と`feeds`を実行可能 |
 | `GEMINI_ENABLED` | `false` | `true`で選定済み記事のGemini生成要約を有効化 |
-| `GEMINI_API_KEY` | なし | 秘密値。未設定の場合は抽出型要約で継続 |
+| `GEMINI_API_KEY` | なし | 秘密値。Gemini要約と検索語生成に使用 |
+| `GEMINI_DISCOVERY_ENABLED` | `false` | `true` でGeminiとTavilyによるWeb検索を有効化 |
+| `TAVILY_API_KEY` | なし | 秘密値。Web検索時に使用 |
 
 モードごとのDiscord必須値:
 
@@ -313,6 +315,16 @@ URLはscheme／host小文字化、default port・fragment・末尾slashの除去
 - 1記事の表示textは合計600 grapheme以下。要点280、背景130、影響130、次の確認60以下
 
 これは意味理解やfact checkを行う要約器ではありません。原文の品質、feedのdescription、HTML抽出精度に左右され、文脈を十分に表せない場合があります。重要な判断では必ず元記事と一次資料を確認してください。
+
+## GeminiとTavilyによるWeb検索
+
+`GEMINI_DISCOVERY_ENABLED=true` と `GEMINI_API_KEY`、`TAVILY_API_KEY` を実行環境に設定します。探索は既定で無効です。`GEMINI_ENABLED` は選定後の要約に使う独立した設定です。
+
+1回の実行で Gemini から検索語を最大3件取得し、Tavily Basic Searchから各最大5件を取得します。直近7日内で公開日が判明し、安全性を確認したHTTPSの候補をRSSと統合します。未登録媒体の候補には検索結果の短い抜粋を使い、本文の直接取得は有効なフィードと同じoriginに限定して既存のrobots判定を適用します。選定には既存の重複排除、通知履歴、ランキングを使います。Discordとdry-runに発見経路を表示します。
+
+キー不足、429、タイムアウト、不正な応答があれば、取得できた結果とRSSで続行します。 `--fixture` はキーが設定されていてもオフラインです。定期実行を毎日1回、31日行うと検索は最大93クレジットです。手動実行は別に加算され、Geminiの利用料も別途適用されます。[Tavily料金](https://docs.tavily.com/documentation/api-credits)
+
+Windowsサーバーではタスクが参照する実行ファイルのパスを確認し、更新したバイナリを配置して実行プロセスを再起動します。タスクと同じ作業フォルダー・実行アカウントで通知履歴DBを指定し、`--once --dry-run` で「Web検索の取得候補」と「発見経路」を確認できます。
 
 ## Gemini生成要約
 

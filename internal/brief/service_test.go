@@ -41,8 +41,16 @@ func TestFixtureRunIsOfflineDeterministicAndAtMostFive(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := Service{
-		Config: config.Config{Location: loc, GeminiEnabled: true}, Store: store, HTTP: client,
+		Config: config.Config{Location: loc, GeminiEnabled: true, GeminiDiscoveryEnabled: true, TavilyAPIKey: "fixture-test"}, Store: store, HTTP: client,
 		Logger: slog.New(slog.NewTextHandler(testWriter{t}, nil)), Publisher: publisher,
+		WebSearch: func(context.Context, string, []byte) ([]byte, error) {
+			t.Fatal("fixture called Tavily")
+			return nil, nil
+		},
+		NewsPlanner: fakeNewsPlanner(func(context.Context, time.Time, time.Time) ([]string, error) {
+			t.Fatal("fixture called Gemini discovery")
+			return nil, nil
+		}),
 		Gemini: fakeGemini(func(summarizer.GeminiInput) (summarizer.Result, error) {
 			t.Fatal("fixture called Gemini")
 			return summarizer.Result{}, nil
@@ -136,7 +144,8 @@ func TestGeminiSummarizesOnlySelectedArticlesAndFallsBackPerItem(t *testing.T) {
 		embeds := discordout.BuildEmbeds(result.Brief)
 		for i, item := range result.Brief.Items {
 			if calls[i] != item.Title || item.Generated != (i != 1 && i != 3) ||
-				embeds[i].Footer.Text != item.SummaryLabel() || embeds[i].URL != item.URL || !strings.HasSuffix(item.Next, item.URL) ||
+				embeds[i].Footer.Text != item.SummaryLabel() || !strings.Contains(embeds[i].Description, "発見経路: RSS") ||
+				embeds[i].URL != item.URL || !strings.HasSuffix(item.Next, item.URL) ||
 				item.Published == "" {
 				t.Fatalf("unexpected summary integration at index %d", i)
 			}

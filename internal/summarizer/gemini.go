@@ -81,27 +81,35 @@ func (g *Gemini) Summarize(ctx context.Context, input GeminiInput) (Result, erro
 	if err != nil {
 		return Result{}, errors.New("encode Gemini source material")
 	}
+	body, err := g.generateJSON(ctx, geminiSystemInstruction, string(source), geminiGenerationConfig)
+	if err != nil {
+		return Result{}, err
+	}
+	return parseGeminiFields(body)
+}
+
+func (g *Gemini) generateJSON(ctx context.Context, instruction, input, config string) ([]byte, error) {
 	request := struct {
 		SystemInstruction geminiContent   `json:"systemInstruction"`
 		Contents          []geminiContent `json:"contents"`
 		GenerationConfig  json.RawMessage `json:"generationConfig"`
 	}{
-		SystemInstruction: geminiContent{Parts: []geminiPart{{Text: geminiSystemInstruction}}},
-		Contents:          []geminiContent{{Role: "user", Parts: []geminiPart{{Text: string(source)}}}},
-		GenerationConfig:  json.RawMessage(geminiGenerationConfig),
+		SystemInstruction: geminiContent{Parts: []geminiPart{{Text: instruction}}},
+		Contents:          []geminiContent{{Role: "user", Parts: []geminiPart{{Text: input}}}},
+		GenerationConfig:  json.RawMessage(config),
 	}
 	payload, err := json.Marshal(request)
 	if err != nil {
-		return Result{}, errors.New("encode Gemini request")
+		return nil, errors.New("encode Gemini request")
 	}
 	body, err := g.generate(ctx, g.apiKey, payload)
 	if err != nil {
-		return Result{}, err
+		return nil, err
 	}
-	return parseGeminiSummary(body)
+	return geminiOutput(body)
 }
 
-func parseGeminiSummary(body []byte) (Result, error) {
+func geminiOutput(body []byte) ([]byte, error) {
 	var response struct {
 		Candidates []struct {
 			Content      geminiContent `json:"content"`
@@ -109,11 +117,11 @@ func parseGeminiSummary(body []byte) (Result, error) {
 		} `json:"candidates"`
 	}
 	if !utf8.Valid(body) || json.Unmarshal(body, &response) != nil || len(response.Candidates) != 1 {
-		return Result{}, errInvalidGeminiSummary
+		return nil, errInvalidGeminiSummary
 	}
 	candidate := response.Candidates[0]
 	if candidate.FinishReason != "STOP" {
-		return Result{}, errInvalidGeminiSummary
+		return nil, errInvalidGeminiSummary
 	}
 	var text strings.Builder
 	for _, part := range candidate.Content.Parts {
@@ -121,8 +129,12 @@ func parseGeminiSummary(body []byte) (Result, error) {
 			text.WriteString(part.Text)
 		}
 	}
+	return []byte(text.String()), nil
+}
+
+func parseGeminiFields(body []byte) (Result, error) {
 	var fields map[string]string
-	if json.Unmarshal([]byte(text.String()), &fields) != nil || len(fields) != 3 {
+	if json.Unmarshal(body, &fields) != nil || len(fields) != 3 {
 		return Result{}, errInvalidGeminiSummary
 	}
 	for _, key := range []string{"change", "impact", "next_check"} {
